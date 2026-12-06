@@ -45,7 +45,7 @@ export const COMPANY_INFO = {
   philosophy: 'The quality of life is more important than life itself.',
   tribute: 'Dedicated to physicians and clinical excellence.',
   address: 'Pune - 411013, Maharashtra, India',
-  visualAidPdfPath: '/assets/aistudio/Amata_Visual_Aid_5e1c6a4d.pdf',
+  visualAidPdfPath: './assets/aistudio/Amata_Visual_Aid_5e1c6a4d.pdf',
 };
 
 export const THERAPEUTIC_DIVISIONS: TherapeuticDivision[] = [
