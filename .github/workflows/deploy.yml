@@ -36,6 +36,8 @@ jobs:
           fi
 
       - name: Build production bundle
+        env:
+          VITE_FORMSUBMIT_TARGET: ${{ secrets.VITE_FORMSUBMIT_TARGET }}
         run: npm run build
 
       - name: Upload Pages artifact

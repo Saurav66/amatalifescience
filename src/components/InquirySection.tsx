@@ -1,6 +1,13 @@
-import { Check, CheckCircle2, Copy, Plus, Send, X } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Copy, Loader2, Plus, Send, X } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { COMPANY_INFO, PRODUCTS } from '../data/products';
+
+const RAW_FORMSUBMIT_TARGET = import.meta.env.VITE_FORMSUBMIT_TARGET?.trim() || '';
+const FORMSUBMIT_ENDPOINT = RAW_FORMSUBMIT_TARGET
+  ? RAW_FORMSUBMIT_TARGET.startsWith('http')
+    ? RAW_FORMSUBMIT_TARGET
+    : `https://formsubmit.co/ajax/${RAW_FORMSUBMIT_TARGET}`
+  : '';
 
 interface InquirySectionProps {
   shortlistIds: string[];
@@ -36,6 +43,8 @@ export function InquirySection({
   const [notes, setNotes] = useState('');
   const [quickAddId, setQuickAddId] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [submittedSummary, setSubmittedSummary] = useState<{
     referenceId: string;
@@ -70,19 +79,74 @@ export function InquirySection({
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
     if (!validate()) return;
 
-    const code = `AMT-${Math.floor(100000 + Math.random() * 900000)}`;
-    setSubmittedSummary({
-      referenceId: code,
-      fullName: fullName.trim(),
-      organization: organization.trim(),
-      city: city.trim(),
-      inquiryType,
-      productNames: shortlistedProducts.map((p) => `${p.brandName} (${p.code})`),
-    });
+    if (!FORMSUBMIT_ENDPOINT) {
+      setSubmitError(
+        'Inquiry delivery is not configured yet. Add VITE_FORMSUBMIT_TARGET to your environment or GitHub Repository Secrets.',
+      );
+      return;
+    }
+
+    const referenceId = `AMT-${Math.floor(100000 + Math.random() * 900000)}`;
+    const productNames = shortlistedProducts.map((p) => `${p.brandName} (${p.code})`);
+
+    setIsSubmitting(true);
+    try {
+      const response = await fetch(FORMSUBMIT_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          _subject: `[Amata Lifescience] ${inquiryType} — ${fullName.trim()} (${referenceId})`,
+          _replyto: email.trim(),
+          _template: 'table',
+          _honey: '',
+          'Reference ID': referenceId,
+          'Inquiry Category': inquiryType,
+          name: fullName.trim(),
+          Organization: organization.trim(),
+          email: email.trim(),
+          Phone: phone.trim(),
+          'City & State': city.trim(),
+          'Formulations Included':
+            productNames.length > 0 ? productNames.join(', ') : 'General Portfolio Inquiry',
+          message: notes.trim() || 'No additional notes provided.',
+        }),
+      });
+
+      const data = (await response.json()) as {
+        success?: boolean | string;
+        message?: string;
+      };
+
+      const isSuccess = data.success === true || data.success === 'true';
+      if (!response.ok || !isSuccess) {
+        throw new Error(data.message || 'Unable to send inquiry right now. Please try again.');
+      }
+
+      setSubmittedSummary({
+        referenceId,
+        fullName: fullName.trim(),
+        organization: organization.trim(),
+        city: city.trim(),
+        inquiryType,
+        productNames,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Network error while sending inquiry. Please try again.';
+      setSubmitError(message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCopySummary = async () => {
@@ -109,6 +173,7 @@ export function InquirySection({
 
   const handleReset = () => {
     setSubmittedSummary(null);
+    setSubmitError(null);
     setCopiedSummary(false);
     setFullName('');
     setOrganization('');
@@ -470,16 +535,36 @@ export function InquirySection({
                   />
                 </div>
 
+                {submitError && (
+                  <div
+                    role="alert"
+                    className="mt-5 flex items-start gap-2.5 rounded-lg border border-rose-800/70 bg-rose-950/40 px-4 py-3 text-xs text-rose-200"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                    <span>{submitError}</span>
+                  </div>
+                )}
+
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 dark:border-teal-900/50">
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Prescription products supplied strictly against valid medical/drug licenses.
                   </p>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#C2410C] px-6 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#9A3412] whitespace-nowrap shrink-0 cursor-pointer"
+                    disabled={isSubmitting}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#C2410C] px-6 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <Send className="h-3.5 w-3.5" />
-                    <span>Submit Inquiry</span>
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Sending...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="h-3.5 w-3.5" />
+                        <span>Submit Inquiry</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </form>
